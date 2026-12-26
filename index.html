@@ -40,6 +40,8 @@ button:focus-visible,a:focus-visible,.pick:focus-within{outline:4px solid var(--
 .pages{display:flex;flex-wrap:wrap;margin:14px -6px 0}
 .page{position:relative;width:calc(50% - 12px);margin:6px}
 .page img{display:block;width:100%;height:210px;object-fit:cover;object-position:top;border:2px solid var(--line);border-radius:12px;background:#fff}
+.pages.one .page{width:calc(100% - 12px)}
+.pages.one .page img{height:auto;max-height:560px}
 .page .see{display:block;width:100%;padding:0;border:0;background:none}
 .page .del{position:absolute;right:8px;bottom:8px;min-height:46px;padding:4px 14px;border:0;border-radius:10px;background:#17211C;color:#fff;font-size:18px}
 .wait{text-align:center;padding:60px 0}
@@ -54,6 +56,9 @@ button:focus-visible,a:focus-visible,.pick:focus-within{outline:4px solid var(--
 .sec p+p{margin-top:8px}
 .quote{font-size:.8em;color:var(--muted);border-top:1px solid var(--line);padding-top:8px;margin-top:10px!important;word-break:break-word}
 .unsure{background:var(--amber-bg);color:var(--amber);font-weight:700;font-size:.86em;border-radius:10px;padding:8px 12px;margin-top:10px!important}
+.tip{background:var(--pale)}
+.from{font-size:.8em;color:var(--muted)}
+#topbar{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:5}
 .left{display:inline-block;background:var(--yellow);color:var(--ink);font-weight:800;border-radius:10px;padding:3px 12px;margin-top:8px}
 .left.late{background:var(--red);color:#fff}
 ol{margin:0;padding:0;list-style:none;counter-reset:n}
@@ -75,6 +80,7 @@ li:last-child{padding-bottom:0}
 </style>
 </head>
 <body>
+<div id="topbar" aria-hidden="true"></div>
 <div class="wrap">
   <header><h1>看得懂</h1><button class="small" id="sizeBtn" type="button">字再大一點</button></header>
 
@@ -198,7 +204,7 @@ li:last-child{padding-bottom:0}
     return d;
   }
   function drawPages(){
-    var p = $('pages'); p.innerHTML = '';
+    var p = $('pages'); p.innerHTML = ''; p.className = 'pages' + (imgs.length === 1 ? ' one' : '');
     for(var i = 0; i < imgs.length; i++) p.appendChild(pageEl(imgs[i], i, true));
     $('moreBtn').hidden = imgs.length >= MAX_PAGES;
   }
@@ -236,8 +242,11 @@ li:last-child{padding-bottom:0}
       '8. 藥袋、檢查報告只解釋上面寫了什麼，不下診斷、不建議改藥，actions 請對方問醫師或藥師。法院或稅務文件要提醒期限重要，請家人或承辦單位幫忙確認。',
       '9. scam.level：有明顯詐騙手法（假冒機關、要求匯款到個人帳戶、要密碼、恐嚇限時）填 high；有可疑處填 caution；沒看到可疑處填 none。high 時 actions 不可以叫人付款、撥信上的電話或掃信上的 QR Code。',
       '10. 照片看不清楚、切到重要部分或不是文件，readable 填 false，problem 用一句話說該怎麼重拍。',
+      '11. summary 最多兩句、60 字內，只講最重要的事；不要重複 actions、期限和金額。sender 只寫單位名稱，不加括號說明。',
+      '12. notes 只放信上真的有寫、而且前面還沒提到的重要事項，每項都要附 quote 原文；沒有就填空陣列。不可以把自己的推論說成信上寫的。',
+      '13. 你自己的建議只能放在 tip，最多一句 40 字內；沒有必要就填空字串。summary、actions、notes 都不可以混入信上沒寫的建議（詐騙警告和第 8 點除外）。',
       '只輸出一個 JSON 物件，不要其他文字：',
-      '{"readable":true,"problem":"","kind":"文件種類，8字內","sender":"寄件單位，不明填空字串","summary":"兩三句白話說明","no_action":false,"actions":["最多4項，每項一句"],"deadline":{"date":"YYYY-MM-DD","quote":"","sure":true},"amount":{"value":1280,"quote":"","sure":true},"notes":["其他重要提醒，最多2項"],"scam":{"level":"none","reasons":[]}}'
+      '{"readable":true,"problem":"","kind":"文件種類，8字內","sender":"寄件單位，不明填空字串","summary":"最多兩句白話說明","no_action":false,"actions":["最多4項，每項一句"],"deadline":{"date":"YYYY-MM-DD","quote":"","sure":true},"amount":{"value":1280,"quote":"","sure":true},"notes":[{"text":"信上寫的其他重要事項，最多2項","quote":"信上原文，30字內"}],"tip":"","scam":{"level":"none","reasons":[]}}'
     ].join('\n');
   }
   function ask(){
@@ -307,6 +316,16 @@ li:last-child{padding-bottom:0}
     if(q.replace(/[,，\s]/g, '').indexOf(String(a.value)) < 0) sure = false;
     return { text:String(a.value).replace(/\B(?=(\d{3})+(?!\d))/g, ',') + ' 元', quote:q, sure:sure };
   }
+  // 附得出原文的才算「信上寫的」；附不出來的只能當小提醒
+  function readNotes(v){
+    var o = { notes:[], loose:[] }, i, t, q;
+    if(Object.prototype.toString.call(v) !== '[object Array]') return o;
+    for(i = 0; i < v.length; i++){
+      t = str(v[i] && typeof v[i] === 'object' ? v[i].text : v[i]); q = str(v[i] && v[i].quote);
+      if(t && q && o.notes.length < 2) o.notes.push({ text:t, quote:q }); else if(t && !q) o.loose.push(t);
+    }
+    return o;
+  }
   function leftText(n){ return n < 0 ? '已經過了 ' + (-n) + ' 天' : n === 0 ? '就是今天' : n === 1 ? '明天就到期' : '還有 ' + n + ' 天'; }
 
   function el(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; }
@@ -317,8 +336,8 @@ li:last-child{padding-bottom:0}
   function render(r, demo){
     var out = $('out'), i, s, say = [], msg = [];
     out.innerHTML = '';
-    var kind = str(r.kind) || '一份文件', from = str(r.sender), sum = str(r.summary);
-    var acts = list(r.actions, 4), notes = list(r.notes, 2), d = readDate(r.deadline), a = readAmt(r.amount);
+    var kind = str(r.kind) || '一份文件', from = str(r.sender).replace(/\s*[（(][^）)]*[）)]/g, ''), sum = str(r.summary);
+    var acts = list(r.actions, 4), nt = readNotes(r.notes), notes = nt.notes, tip = str(r.tip) || nt.loose[0] || '', d = readDate(r.deadline), a = readAmt(r.amount);
     var sc = r.scam || {}, lv = sc.level === 'high' || sc.level === 'caution' ? sc.level : '', why = list(sc.reasons, 3);
     var title = from && kind.indexOf(from) < 0 ? from + '的' + kind : kind;
 
@@ -361,10 +380,15 @@ li:last-child{padding-bottom:0}
       msg.push('金額：' + a.text + (a.sure ? '' : '（不確定，請對照原信）'));
     }
     if(notes.length){
-      var ps = []; for(i = 0; i < notes.length; i++) ps.push(el('p', '', notes[i]));
-      out.appendChild(sec('還要注意', ps)); say.push('還要注意。' + notes.join('。')); msg.push('注意：' + notes.join('；'));
+      var ps = [], nl = [];
+      for(i = 0; i < notes.length; i++){ ps.push(el('p', '', notes[i].text)); ps.push(quote(notes[i])); nl.push(notes[i].text); }
+      out.appendChild(sec('信上還寫了', ps)); say.push('信上還寫了。' + nl.join('。')); msg.push('信上還寫了：' + nl.join('；'));
     }
-    var box = el('div', 'pages'); for(i = 0; i < imgs.length; i++) box.appendChild(pageEl(imgs[i], i, false));
+    if(tip){
+      s = sec('小提醒', [el('p', '', tip), el('p', 'from', '這是 AI 的建議，不是信上寫的。')]); s.className = 'sec tip';
+      out.appendChild(s); say.push('小提醒，這是我的建議，不是信上寫的。' + tip); msg.push('AI 小提醒：' + tip);
+    }
+    var box = el('div', 'pages' + (imgs.length === 1 ? ' one' : '')); for(i = 0; i < imgs.length; i++) box.appendChild(pageEl(imgs[i], i, false));
     out.appendChild(sec('對照原信（點照片放大）', [box]));
 
     msg.push('', '（「看得懂」AI 整理，可能有誤，請對照原信）');
@@ -407,7 +431,7 @@ li:last-child{padding-bottom:0}
     render({ kind:'管理費通知', sender:'範例社區', summary:'社區通知你要繳這一期的管理費。這是例行的費用，不是罰款。', no_action:false,
       actions:['帶這張單子去管理室，或到超商繳錢。','繳完把收據留著。'],
       deadline:{ date:iso(d), quote:q, sure:true }, amount:{ value:1280, quote:'本期應繳金額：1,280元', sure:true },
-      notes:['太晚繳，公共設施的磁卡會暫時不能用。'], scam:{ level:'none', reasons:[] } }, true);
+      notes:[{ text:'太晚繳，公共設施的磁卡會暫時不能用。', quote:'逾期將停用公共設施磁卡' }], tip:'不確定單子是不是真的，可以先問管理室。', scam:{ level:'none', reasons:[] } }, true);
   });
 
   /* ---------- 離線開啟 ---------- */
