@@ -20,6 +20,7 @@ body{font-family:-apple-system,"PingFang TC","Noto Sans TC","Noto Sans CJK TC","
 /* 捲動放在 #app 裡，文字才不會跑到手機時鐘後面 */
 #app{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch}
 [hidden]{display:none!important}
+[tabindex="-1"]:focus{outline:none}
 .wrap{max-width:560px;margin:0 auto;padding:14px 16px 28px}
 header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 h1{font-size:1.35em;margin:0;color:var(--green-d);font-weight:800}
@@ -88,6 +89,7 @@ li:last-child{padding-bottom:0}
 
   <main id="home">
     <p class="lead">信件、帳單、通知看不懂？<br>拍下來，我用白話說給你聽。</p>
+    <p class="unsure" id="magNote" hidden>請把剛才那封信再拍一次。</p>
     <label class="btn pick shoot"><svg viewBox="0 0 96 96" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round" aria-hidden="true"><path d="M10 30h18l8-12h24l8 12h18v48H10z"/><circle cx="48" cy="52" r="15"/></svg>拍信件<input type="file" accept="image/*" capture="environment" id="cam"></label>
     <label class="btn pick" style="margin-top:22px">從相簿選照片<input type="file" accept="image/*" multiple id="album"></label>
     <button class="btn plain" id="demoBtn" type="button">先看一個範例</button>
@@ -454,6 +456,19 @@ li:last-child{padding-bottom:0}
       deadline:{ date:iso(d), quote:q, sure:true }, amount:{ value:1280, quote:'本期應繳金額：1,280元', sure:true },
       notes:[{ text:'太晚繳，公共設施的磁卡會暫時不能用。', quote:'逾期將停用公共設施磁卡' }], tip:'不確定單子是不是真的，可以先問管理室。', scam:{ level:'none', reasons:[] } }, true);
   });
+
+  /* ---------- 從「放大鏡」帶照片過來 ---------- */
+  function fromMag(){
+    try{ history.replaceState(null, '', location.pathname); }catch(e){}
+    function none(){ if(!$('home').hidden && !imgs.length) $('magNote').hidden = false; }
+    if(!window.caches) return none();
+    caches.open('handoff-letter').then(function(c){ return c.match('/letter/__photo'); }).then(function(r){ return r ? r.json() : null; }).then(function(o){
+      caches['delete']('handoff-letter');
+      if(!o || Date.now() - o.t > 300000 || !/^data:image\/jpeg;base64,/.test(o.img) || imgs.length) return none();
+      imgs = [o.img]; drawPages(); show('review'); $('reviewTitle').focus();
+    })['catch'](none);
+  }
+  if(/[?&]from=mag\b/.test(location.search)) fromMag();
 
   /* ---------- 離線開啟 ---------- */
   if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js')['catch'](function(){});
