@@ -245,6 +245,8 @@ li:last-child{padding-bottom:0}
       '7. 不要輸出身分證字號、完整銀行帳號、信用卡號、密碼或驗證碼。',
       '8. 藥袋、檢查報告只解釋上面寫了什麼，不下診斷、不建議改藥，actions 請對方問醫師或藥師。法院或稅務文件要提醒期限重要，請家人或承辦單位幫忙確認。',
       '9. scam 要有信上看得到的具體證據才可以警告，每個理由都要選一個 type，並附 quote 原文：money=要求匯款到個人帳戶、買點數、操作 ATM 或面交現金；secret=要密碼、驗證碼、卡片資料；threat=恐嚇或逼人立刻處理；fake=寄件單位和網址、電話或帳戶名稱明顯對不上；hide=叫人不要告訴家人或警察；bait=中獎、退款或保證獲利，但要先付錢或給資料。',
+      '   購物廣告或下單網頁另外用這五種 type，符合幾項就列幾項，每種最多一次：price=價格低得不合理（例如原價的三折以下）；seller=畫面上沒看到公司名稱、地址或電話（quote 填空字串，text 寫「畫面上沒看到賣家是誰」）；contact=只能加 LINE 或私訊聯絡；form=留姓名、電話、地址就能貨到付款；claim=誇大或查不到來源的保證，例如「醫生都推薦」。這類廣告 amount 和 deadline 填 null、actions 填空陣列、no_action 填 true。',
+      '   優惠倒數、限時特價、庫存很少、買一送一是常見促銷，不算 threat，也不要列進 reasons。',
       '   下面這些很常見，都不是可疑理由：英文信、有按鈕或連結、gmail[.]com 這種把點括起來的寫法、一般繳費期限和逾期說明、沒看到金額、不確定收信人有沒有買過、照片被切到。',
       '   level：有明確詐騙手法填 high；有上述證據但不能確定填 caution；沒有證據一律填 none、reasons 填空陣列。high 時 actions 填空陣列。',
       '10. 照片看不清楚、切到重要部分或不是文件，readable 填 false，problem 用一句話說該怎麼重拍。',
@@ -324,13 +326,22 @@ li:last-child{padding-bottom:0}
   }
   // 沒有具體證據的「有點可疑」不顯示，避免嚇到人；「很像詐騙」一律保留警告
   var EVID = { money:1, secret:1, threat:1, fake:1, hide:1, bait:1 };
+  // 一頁式廣告：單一特徵很常見，兩項才提醒，三項以上才當成很像詐騙
+  var SHOP = { price:1, seller:1, contact:1, form:1, claim:1 };
+  var PROMO = /倒數|庫存|限時|限量|特價|優惠|搶購|下殺/, MENACE = /帳戶|凍結|法院|法辦|警|罰|逮捕|停用|斷電|斷水|停話/;
   function readScam(v){
-    var o = { level:'', why:[] }, a = v && v.reasons, i, x;
-    if(!v || (v.level !== 'high' && v.level !== 'caution')) return o;
-    if(Object.prototype.toString.call(a) === '[object Array]') for(i = 0; i < a.length && o.why.length < 3; i++){
-      x = a[i]; if(x && EVID[x.type] === 1 && str(x.text) && str(x.quote)) o.why.push({ text:str(x.text), quote:str(x.quote) });
+    var o = { level:'', why:[], shop:false }, a = v && v.reasons, ai = v && v.level, i, x, t, q, seen = {}, ads = [], hard = [];
+    if(Object.prototype.toString.call(a) === '[object Array]') for(i = 0; i < a.length; i++){
+      x = a[i] || {}; t = str(x.text); q = str(x.quote); if(!t) continue;
+      if(SHOP[x.type] === 1){
+        if(!seen[x.type] && (q || x.type === 'seller')){ seen[x.type] = 1; ads.push({ text:t, quote:q }); }
+      }else if(EVID[x.type] === 1 && q && !(x.type === 'threat' && PROMO.test(q) && !MENACE.test(q))) hard.push({ text:t, quote:q });
     }
-    if(v.level === 'high' || o.why.length) o.level = v.level;
+    if(ads.length){
+      o.shop = true;
+      o.level = ads.length >= 3 || (hard.length && ai === 'high') ? 'high' : ads.length === 2 || hard.length ? 'caution' : '';
+    }else if(ai === 'high' || (ai === 'caution' && hard.length)) o.level = ai;
+    o.why = hard.slice(0, 3).concat(ads).slice(0, 5);
     return o;
   }
   // 附得出原文的才算「信上寫的」；附不出來的只能當小提醒
@@ -348,7 +359,7 @@ li:last-child{padding-bottom:0}
   function el(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; }
   function sec(title, kids){ var s = el('section', 'sec'); s.appendChild(el('h3', '', title)); for(var i = 0; i < kids.length; i++) if(kids[i]) s.appendChild(kids[i]); return s; }
   function check(o, what){ return o.sure ? null : el('p', 'unsure', what + '我不太確定，請對照原信。'); }
-  function quote(o){ return o.quote ? el('p', 'quote', '信上寫：「' + o.quote + '」') : null; }
+  function quote(o){ return o.quote ? el('p', 'quote', '上面寫：「' + o.quote + '」') : null; }
 
   function render(r, demo){
     var out = $('out'), i, s, say = [], msg = [];
@@ -360,11 +371,11 @@ li:last-child{padding-bottom:0}
 
     if(demo) out.appendChild(el('p', 'demo', '這是範例，不是你的信。'));
     if(lv){
-      var wt = [], t, hd = lv === 'high' ? '小心，這很像詐騙' : '這封信有點可疑';
-      var adv = lv === 'high' ? '先不要付錢，也不要打信上的電話。' : '不一定是詐騙，先問家人比較安心。';
+      var wt = [], t, hd = lv === 'high' ? '小心，這很像詐騙' : '這個內容有點可疑';
+      var adv = lv === 'high' ? (sc.shop ? '很多假賣家會用這種廣告。' : '先不要付錢，也不要打上面的電話。') : '不一定是詐騙，先問家人比較安心。';
       s = el('div', 'alert' + (lv === 'high' ? ' high' : '')); s.setAttribute('role', 'alert');
       s.appendChild(el('p', 'big', hd)); s.appendChild(el('p', '', adv));
-      for(i = 0; i < why.length; i++) { s.appendChild(el('p', 'why', why[i].text)); s.appendChild(quote(why[i])); wt.push(why[i].text); }
+      for(i = 0; i < why.length; i++) { s.appendChild(el('p', 'why', why[i].text)); if(why[i].quote) s.appendChild(quote(why[i])); wt.push(why[i].text); }
       if(lv === 'high'){ t = el('a', 'btn red', '打 165 反詐騙專線'); t.href = 'tel:165'; s.appendChild(t); }
       t = el('a', 'btn', '到「防詐查證」再查一次'); t.href = SCAM_URL; t.target = '_blank'; t.rel = 'noopener'; s.appendChild(t);
       out.appendChild(s);
@@ -376,16 +387,17 @@ li:last-child{padding-bottom:0}
     var ol = null;
     if(acts.length && lv !== 'high'){ ol = el('ol'); for(i = 0; i < acts.length; i++) ol.appendChild(el('li', '', acts[i])); }
     if(lv){
-      var hold = '先不要點連結或付錢，問過家人再說。';
-      out.appendChild(sec('我要做什麼？', [el('p', 'big', hold), ol && el('p', 'from', '問過沒問題，再做這些：'), ol]));
-      say.push(hold); msg.push(hold);
+      var hold = sc.shop ? '先不要下單，也不要填姓名、電話和地址。' : '先不要點連結或付錢，問過家人再說。';
+      var done = sc.shop ? '如果已經下單，包裹送來先不要付錢，問過家人再說。' : '';
+      out.appendChild(sec('我要做什麼？', [el('p', 'big', hold), done && el('p', '', done), ol && el('p', 'from', '問過沒問題，再做這些：'), ol]));
+      say.push(hold); msg.push(hold); if(done){ say.push(done); msg.push(done); }
       if(ol){ say.push('問過沒問題，再做這些。' + acts.join('。')); msg.push('問過沒問題，再做：' + acts.join('；')); }
     }else if(ol){
       out.appendChild(sec('我要做什麼？', [ol]));
       say.push('你要做的事。' + acts.join('。') + '。');
       msg.push('要做的事：'); for(i = 0; i < acts.length; i++) msg.push((i + 1) + '. ' + acts[i]);
     }else{
-      var none = r.no_action === true ? '不用做什麼，知道就好。' : '信上沒有寫清楚，請家人幫忙看。';
+      var none = r.no_action === true ? '不用做什麼，知道就好。' : '上面沒有寫清楚，請家人幫忙看。';
       out.appendChild(sec('我要做什麼？', [el('p', 'big', none)])); say.push(none); msg.push(none);
     }
     if(d){
@@ -398,21 +410,21 @@ li:last-child{padding-bottom:0}
       out.appendChild(sec('什麼時候以前？', [el('p', '', '沒有看到期限。')])); say.push('沒有看到期限。');
     }
     if(a){
-      out.appendChild(sec(lv === 'high' ? '信上要的錢（先不要付）' : '多少錢？', [el('p', 'big', a.text), check(a, '金額'), quote(a)]));
+      out.appendChild(sec(lv === 'high' ? '上面要的錢（先不要付）' : '多少錢？', [el('p', 'big', a.text), check(a, '金額'), quote(a)]));
       say.push('金額是' + a.text.replace(/,/g, '') + '。' + (a.sure ? '' : '金額我不太確定，請對照原信。'));
       msg.push('金額：' + a.text + (a.sure ? '' : '（不確定，請對照原信）'));
     }
     if(notes.length){
       var ps = [], nl = [];
       for(i = 0; i < notes.length; i++){ ps.push(el('p', '', notes[i].text)); ps.push(quote(notes[i])); nl.push(notes[i].text); }
-      out.appendChild(sec('信上還寫了', ps)); say.push('信上還寫了。' + nl.join('。')); msg.push('信上還寫了：' + nl.join('；'));
+      out.appendChild(sec('上面還寫了', ps)); say.push('上面還寫了。' + nl.join('。')); msg.push('上面還寫了：' + nl.join('；'));
     }
     if(tip){
-      s = sec('小提醒', [el('p', '', tip), el('p', 'from', '這是 AI 的建議，不是信上寫的。')]); s.className = 'sec tip';
-      out.appendChild(s); say.push('小提醒，這是我的建議，不是信上寫的。' + tip); msg.push('AI 小提醒：' + tip);
+      s = sec('小提醒', [el('p', '', tip), el('p', 'from', '這是 AI 的建議，不是上面寫的。')]); s.className = 'sec tip';
+      out.appendChild(s); say.push('小提醒，這是我的建議，不是上面寫的。' + tip); msg.push('AI 小提醒：' + tip);
     }
     var box = el('div', 'pages' + (imgs.length === 1 ? ' one' : '')); for(i = 0; i < imgs.length; i++) box.appendChild(pageEl(imgs[i], i, false));
-    out.appendChild(sec('對照原信（點照片放大）', [box]));
+    out.appendChild(sec('對照原圖（點照片放大）', [box]));
 
     msg.push('', '（「看得懂」AI 整理，可能有誤，請對照原信）');
     if(demo) msg.unshift('〔這是範例〕');
