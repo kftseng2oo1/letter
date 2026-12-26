@@ -16,7 +16,8 @@ self.addEventListener('fetch', function (e) {
   var r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== self.location.origin) return;
   if (r.mode === 'navigate') {
-    e.respondWith(fetch(r).then(function (res) {
+    // no-cache：每次都向伺服器確認有沒有新版，不直接用瀏覽器暫存的舊檔
+    e.respondWith(fetch(r.url, { cache: 'no-cache' }).then(function (res) {
       if (res.ok) { var copy = res.clone(); e.waitUntil(caches.open(CACHE).then(function (c) { return c.put('./', copy); })); }
       return res;
     }).catch(function () { return caches.open(CACHE).then(function (c) { return c.match('./'); }); }));
