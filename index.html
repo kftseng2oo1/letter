@@ -70,6 +70,9 @@ li:last-child{padding-bottom:0}
 .alert{border-radius:16px;padding:18px;margin-bottom:12px;background:var(--amber-bg);color:var(--amber)}
 .alert.high{background:var(--red-bg);color:var(--red)}
 .alert .big{font-size:1.25em;font-weight:800}
+.alert .hd{font-weight:800}
+.alert .big{line-height:1.4;margin:4px 0 8px}
+.whyhd{font-weight:800;border-top:1px solid;padding-top:14px;margin-top:18px!important}
 .why{font-weight:700;margin-top:12px!important}
 .alert .quote{color:inherit;border:0;padding:0;margin-top:2px!important}
 .demo{background:var(--ink);color:#fff;border-radius:12px;padding:8px 14px;font-size:.85em;margin-bottom:12px}
@@ -371,15 +374,29 @@ li:last-child{padding-bottom:0}
 
     if(demo) out.appendChild(el('p', 'demo', '這是範例，不是你的信。'));
     if(lv){
-      var wt = [], t, hd = lv === 'high' ? '小心，這很像詐騙' : '這個內容有點可疑';
-      var adv = lv === 'high' ? (sc.shop ? '很多假賣家會用這種廣告。' : '先不要付錢，也不要打上面的電話。') : '不一定是詐騙，先問家人比較安心。';
-      s = el('div', 'alert' + (lv === 'high' ? ' high' : '')); s.setAttribute('role', 'alert');
-      s.appendChild(el('p', 'big', hd)); s.appendChild(el('p', '', adv));
-      for(i = 0; i < why.length; i++) { s.appendChild(el('p', 'why', why[i].text)); if(why[i].quote) s.appendChild(quote(why[i])); wt.push(why[i].text); }
-      if(lv === 'high'){ t = el('a', 'btn red', '打 165 反詐騙專線'); t.href = 'tel:165'; s.appendChild(t); }
+      // 先說該怎麼做，再說為什麼；理由太多時先收起來
+      var high = lv === 'high', hd = high ? '小心，這很像詐騙' : '這個內容有點可疑';
+      var hold = sc.shop ? '先不要下單，也不要填姓名、電話和地址。' : high ? '先不要付錢或點連結，也不要打上面的電話。' : '先不要點連結或付錢，問過家人再說。';
+      var next = sc.shop ? '如果已經下單，包裹送來先不要付錢，問過家人再說。' : high ? '先拿給家人看。' : '不一定是詐騙，先問家人比較安心。';
+      var t, more, rest = el('div'), wt = [];
+      s = el('div', 'alert' + (high ? ' high' : '')); s.setAttribute('role', 'alert');
+      s.appendChild(el('p', 'hd', hd)); s.appendChild(el('p', 'big', hold)); s.appendChild(el('p', 'next', next));
+      if(high){ t = el('a', 'btn red', '打 165 反詐騙專線'); t.href = 'tel:165'; s.appendChild(t); }
       t = el('a', 'btn', '到「防詐查證」再查一次'); t.href = SCAM_URL; t.target = '_blank'; t.rel = 'noopener'; s.appendChild(t);
+      if(why.length) s.appendChild(el('p', 'whyhd', '為什麼可疑？'));
+      for(i = 0; i < why.length; i++){
+        t = i < 3 ? s : rest;
+        t.appendChild(el('p', 'why', why[i].text)); if(why[i].quote) t.appendChild(quote(why[i]));
+        wt.push(why[i].text);
+      }
+      if(why.length > 3){
+        more = el('button', 'btn', '看更多理由（還有 ' + (why.length - 3) + ' 個）'); more.type = 'button'; rest.hidden = true;
+        more.addEventListener('click', function(){ rest.hidden = false; more.hidden = true; });
+        s.appendChild(more); s.appendChild(rest);
+      }
       out.appendChild(s);
-      say.push(hd + '。' + adv); msg.push('⚠️ ' + hd + (wt.length ? '：' + wt.join('；') : ''));
+      say.push(hd + '。' + hold + next); if(wt.length) say.push('可疑的地方有。' + wt.slice(0, 3).join('。') + '。');
+      msg.push('⚠️ ' + hd, hold, next); if(wt.length) msg.push('可疑的地方：' + wt.join('；'));
     }
     out.appendChild(sec('這是什麼？', [el('p', 'big', title), el('p', '', sum)]));
     say.push('這是' + title + '。' + sum); msg.push('【' + title + '】', sum);
@@ -387,11 +404,10 @@ li:last-child{padding-bottom:0}
     var ol = null;
     if(acts.length && lv !== 'high'){ ol = el('ol'); for(i = 0; i < acts.length; i++) ol.appendChild(el('li', '', acts[i])); }
     if(lv){
-      var hold = sc.shop ? '先不要下單，也不要填姓名、電話和地址。' : '先不要點連結或付錢，問過家人再說。';
-      var done = sc.shop ? '如果已經下單，包裹送來先不要付錢，問過家人再說。' : '';
-      out.appendChild(sec('我要做什麼？', [el('p', 'big', hold), done && el('p', '', done), ol && el('p', 'from', '問過沒問題，再做這些：'), ol]));
-      say.push(hold); msg.push(hold); if(done){ say.push(done); msg.push(done); }
-      if(ol){ say.push('問過沒問題，再做這些。' + acts.join('。')); msg.push('問過沒問題，再做：' + acts.join('；')); }
+      if(ol){
+        out.appendChild(sec('上面要你做的事', [el('p', 'from', '先問過家人，沒問題再做：'), ol]));
+        say.push('先問過家人，沒問題再做這些。' + acts.join('。')); msg.push('問過家人沒問題，再做：' + acts.join('；'));
+      }
     }else if(ol){
       out.appendChild(sec('我要做什麼？', [ol]));
       say.push('你要做的事。' + acts.join('。') + '。');
